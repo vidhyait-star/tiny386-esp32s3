@@ -1,0 +1,42 @@
+.github/workflows/build.yml
+name: Build Tiny386 ESP32-S3
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: 'Target Board (jc3248w535 or elecrow7s3)'
+        required: true
+        default: 'jc3248w535'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v5.2
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Patch ESP-IDF and prepare Tiny386
+        run: |
+          chmod +x scripts/build.sh
+          scripts/build.sh patch_idf
+          make prepare
+
+      - name: Build firmware
+        working-directory: esp
+        run: |
+          idf.py -DBOARD=${{ github.event.inputs.board }} update-dependencies build
+
+      - name: Merge binaries into single flashable image
+        working-directory: esp/build
+        run: |
+          esptool.py --chip esp32s3 merge_bin -o tiny386_flash.bin @flash_args
+
+      - name: Upload compiled firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiny386-${{ github.event.inputs.board }}-firmware
+          path: esp/build/tiny386_flash.bin
